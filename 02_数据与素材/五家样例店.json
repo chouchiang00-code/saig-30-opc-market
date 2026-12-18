@@ -1,0 +1,147 @@
+[
+  {
+    "id": "paper",
+    "name": "江风纸铺",
+    "products": [
+      {
+        "name": "手绘明信片",
+        "unit": "张",
+        "price": "8",
+        "bundles": [
+          {
+            "count": 3,
+            "price": "20"
+          }
+        ],
+        "stock": ""
+      },
+      {
+        "name": "晴川小卡",
+        "unit": "张",
+        "price": "5",
+        "bundles": [],
+        "stock": ""
+      }
+    ],
+    "location": "黎黄陂路市集 A03 摊位",
+    "hours": "周六、周日 14:00–19:30",
+    "pickup": "只接受现场自取",
+    "theme": "paper"
+  },
+  {
+    "id": "knot",
+    "name": "一绳一结",
+    "products": [
+      {
+        "name": "手编挂件",
+        "unit": "个",
+        "price": "16",
+        "bundles": [
+          {
+            "count": 2,
+            "price": "30"
+          }
+        ],
+        "stock": "12"
+      },
+      {
+        "name": "双色手绳",
+        "unit": "条",
+        "price": "19.5",
+        "bundles": [],
+        "stock": ""
+      }
+    ],
+    "location": "黎黄陂路市集 B08 摊位",
+    "hours": "周六 13:30–18:00",
+    "pickup": "摊位自取，接单后次日取件",
+    "theme": "knot"
+  },
+  {
+    "id": "leaf",
+    "name": "拾叶小室",
+    "products": [
+      {
+        "name": "植物拓印书签",
+        "unit": "枚",
+        "price": "10",
+        "bundles": [],
+        "stock": ""
+      },
+      {
+        "name": "手绘明信片",
+        "unit": "张",
+        "price": "12",
+        "bundles": [
+          {
+            "count": 3,
+            "price": "32"
+          }
+        ],
+        "stock": ""
+      }
+    ],
+    "location": "黎黄陂路市集 C06 摊位",
+    "hours": "周日 10:00–17:00",
+    "pickup": "现场自取，也可同城配送，运费另计",
+    "theme": "leaf"
+  },
+  {
+    "id": "clay",
+    "name": "陶里有光",
+    "products": [
+      {
+        "name": "手工陶杯",
+        "unit": "只",
+        "price": "48",
+        "bundles": [
+          {
+            "count": 2,
+            "price": "90"
+          }
+        ],
+        "stock": "5"
+      },
+      {
+        "name": "陶瓷小碟",
+        "unit": "只",
+        "price": "25",
+        "bundles": [],
+        "stock": ""
+      }
+    ],
+    "location": "黎黄陂路市集 A10 摊位",
+    "hours": "周五至周日 12:00–18:30",
+    "pickup": "现场自取，不支持邮寄",
+    "theme": "clay"
+  },
+  {
+    "id": "tote",
+    "name": "方寸布袋",
+    "products": [
+      {
+        "name": "丝印帆布袋",
+        "unit": "个",
+        "price": "35",
+        "bundles": [],
+        "stock": ""
+      },
+      {
+        "name": "零钱包",
+        "unit": "个",
+        "price": "18",
+        "bundles": [
+          {
+            "count": 2,
+            "price": "32"
+          }
+        ],
+        "stock": "8"
+      }
+    ],
+    "location": "黎黄陂路市集 D02 摊位",
+    "hours": "周六 11:00–19:00",
+    "pickup": "现场自取或快递寄出，邮费到付",
+    "theme": "tote"
+  }
+]

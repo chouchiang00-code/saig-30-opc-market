@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>街角开张｜市集摊主工作台</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"><link rel="stylesheet" href="/app.css"><script src="/common.js" defer></script><script src="/owner.js" defer></script></head>
+<body>
+<header class="navbar"><div class="container nav-content">
+<a href="/" class="brand"><img width="44" height="44" src="/logo.svg" alt="">街角开张</a>
+<nav aria-label="店主管理"><button id="buildNav" class="selected"><i data-icon="edit"></i>三句开店</button><button id="bookNav"><i data-icon="samples"></i>店铺簿 <span id="total">5</span></button></nav>
+<div class="mode"><i></i><span>本机店主</span></div>
+</div></header>
+<main class="container">
+<section id="workspace">
+<div class="work-grid">
+<div class="editor-area">
+<div id="intro">
+<div class="kicker"><span class="rule"></span> OPC 市集摊主工作台</div>
+<h1>三句话，<strong>开个小店<svg viewBox="0 0 200 18" preserveAspectRatio="none" aria-hidden="true"><path d="M2 12Q90 -4 196 12Q130 8 31 16" fill="#ffb64b"/></svg></strong></h1>
+<p class="lead">说说卖什么、怎么定价、在哪儿取货，生成你的店铺页。</p>
+<div class="compose">
+<div class="toolbar"><label for="story">摊主的话</label><span class="timer" id="startTimer"><i data-icon="timer"></i><b class="live" aria-label="本次开店计时">00:00</b></span><button id="resetInput" type="button" class="text-btn"><i data-icon="add" data-size="15"></i>空白新建</button></div>
+<textarea id="story" maxlength="750" rows="5" placeholder="我的摊位叫江岸来信，卖手绘明信片。&#10;单张 8 元，三张 20 元。&#10;只接受现场自取。"></textarea>
+<div class="compose-tools"><button id="example" class="light btn-sm"><i data-icon="spark" data-size="16"></i>填入示例</button><span id="counter">0 / 750</span></div>
+</div>
+<div class="privacy" id="modelBox" hidden><input type="checkbox" id="allowCloud"><label for="allowCloud">本次授权比赛模型辅助提取名称，仅提交已脱敏的虚构文字</label></div>
+<div class="action-line"><button id="generate" class="primary btn-lg"><i data-icon="spark" data-size="21"></i>生成店铺和商品卡<i data-icon="arrow" data-size="20"></i></button></div>
+<p id="modelStatus" class="hint"><i data-icon="lock" data-size="14"></i>默认本地解析，确认发布后顾客才能看到</p>
+</div>
+<div id="confirm" hidden></div>
+<div id="done" hidden></div>
+</div>
+<aside id="previewArea" class="preview-area"></aside>
+</div>
+<div class="mini-gallery" id="shelf"></div>
+</section>
+<section id="directory" hidden></section>
+</main>
+<footer class="container footer"><span>街角开张　/　虚构市集演示</span><span>商品插画为 AI 辅助绘制的示意图</span></footer>
+<div role="status" aria-live="polite" id="toast" hidden></div>
+<dialog id="restoreDialog"><h2>恢复五家样例店？</h2><p>仅将五家样例店还原为随包资料。你新建的店铺会保留，样例改动会被覆盖。</p><div class="buttonline"><button id="cancelRestore" class="light">取消</button><button id="doRestore" class="primary">恢复样例</button></div></dialog>
+<dialog id="discardDialog"><h2>开始新店？</h2><p>当前未发布的编辑会丢失，已发布的店铺不会受影响。</p><div class="buttonline"><button id="cancelDiscard" class="light">继续编辑</button><button id="doDiscard" class="primary">空白新建</button></div></dialog>
+</body></html>

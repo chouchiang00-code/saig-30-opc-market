@@ -1,0 +1,7 @@
+# 可选的 PowerShell 设置，仅本机生效。不需要任何明文密钥。
+# $env:OPC_PYTHON = 'C:\Python312\python.exe'
+# $env:OPC_NO_OPEN = '1'
+# $env:OPC_SAIG_TOOL = 'D:\比赛配套工具\saig_tools.py'
+# 只有授权、脱敏、限免费额度并勾选当次授权时才启用辅助提取。
+# 无配套工具时直接使用本地规则。
+# python -B .\server.py --port 8030 --no-model --lan off

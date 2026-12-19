@@ -2,7 +2,9 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>街角市集｜顾客店铺</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg"><link rel="stylesheet" href="/app.css"><script src="/common.js" defer></script><script src="/guest.js" defer></script></head>
 <body class="guest">
-<header class="guest-nav"><div class="brand"><img src="/logo.svg" width="34" height="34" alt="">街角开张</div><span>市集小店</span></header>
+<header class="guest-nav"><div class="brand"><img src="/logo.svg" width="34" height="34" alt="">街角开张</div>
+<div class="guest-actions"><a id="editImages" class="light btn-sm" target="_blank" rel="noopener" hidden><i data-icon="edit" data-size="15"></i>更换商品图</a>
+<button id="guestQR" class="light btn-sm qr-trigger" disabled><i data-icon="qr" data-size="16"></i>店铺二维码</button></div></header>
 <main class="visitor">
 <div id="guestShop" aria-live="polite"><p class="loading">正在读取本店资料…</p></div>
 <section class="assistant" id="consult">
@@ -12,7 +14,11 @@
 <form id="askForm"><label class="sr" for="question">顾客提问</label><input type="text" id="question" placeholder="想问价格、优惠或取货方式？" autocomplete="off" maxlength="300" required><button aria-label="发送提问" class="primary" id="send" type="submit"><i data-icon="send" data-size="20"></i></button></form>
 </section>
 </main>
-<footer class="guest-footer">虚构市集展示，无支付服务<br>商品插画为 AI 辅助绘制的示意图</footer>
+<footer class="guest-footer">虚构市集展示，无支付服务<br><span id="imageCredit">内置插画由 AI 辅助绘制，仅供示意</span></footer>
+<dialog id="photoViewer" aria-labelledby="photoTitle">
+<div class="bar"><h2 id="photoTitle"></h2><button id="closePhoto" aria-label="关闭大图" autofocus><i data-icon="close" data-size="22"></i></button></div>
+<img id="fullPhoto" alt="">
+</dialog>
 <button id="askJump" class="primary" hidden><i data-icon="chat" data-size="18"></i>问问本店</button>
 <div role="status" aria-live="polite" id="toast" hidden></div>
 </body></html>

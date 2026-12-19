@@ -28,6 +28,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "vendor"))
 import segno
 from market import Invalid, validate, answer, parse, PRIVATE, SAFETY, art
+from photos import MAX_ENCODED, PHOTO_HASH
 
 SAMPLES = ROOT.parent / "02_数据与素材" / "五家样例店.json"
 PUBLIC = ROOT / "public"
@@ -81,11 +82,6 @@ def helper_path():
         if p.is_absolute() and p.is_file() and p.name=="saig_tools.py":
             return p
         return None
-    # This optional relative lookup is limited to the original SAIG workspace.
-    if ROOT.parent.parent.name == "SAIG_三题并行工作区":
-        p = ROOT.parent.parent.parent / "00_SAIG工具" / "saig_tools.py"
-        if p.is_file():
-            return p
     return None
 
 
@@ -148,6 +144,9 @@ class Store:
                 id TEXT PRIMARY KEY, facts TEXT NOT NULL, demo INTEGER NOT NULL,
                 revision INTEGER NOT NULL, started INTEGER, created INTEGER NOT NULL,
                 updated INTEGER NOT NULL, verified INTEGER, runid TEXT UNIQUE)""")
+            db.execute("""CREATE TABLE IF NOT EXISTS photos (
+                shop_id TEXT NOT NULL, digest TEXT NOT NULL, jpeg BLOB NOT NULL,
+                PRIMARY KEY(shop_id,digest))""")
             self.seed(db, replace=False)
 
     def connect(self):
@@ -165,6 +164,7 @@ class Store:
                 db.execute("INSERT INTO shops(id,facts,demo,revision,created,updated) VALUES(?,?,1,1,?,?)",(code,data,now,now))
             elif replace and exists["demo"]:
                 db.execute("UPDATE shops SET facts=?,revision=revision+1,updated=? WHERE id=? AND demo=1",(data,now,code))
+                db.execute("DELETE FROM photos WHERE shop_id=?",(code,))
 
     def start(self):
         first=str(millis())+"-"+secrets.token_hex(12)
@@ -186,8 +186,9 @@ class Store:
             raise KeyError()
         obj=json.loads(row["facts"])
         obj.update(id=row["id"],revision=row["revision"],demo=bool(row["demo"]),updatedAt=timestamp(row["updated"]))
+        obj["shareUrl"]=self.url(row["id"])
         if owner:
-            obj.update(shareUrl=self.url(row["id"]),startedAt=timestamp(row["started"]),
+            obj.update(startedAt=timestamp(row["started"]),
                        publishedAt=timestamp(row["created"]), verifiedAt=timestamp(row["verified"]),
                        elapsedMs=row["verified"]-row["started"] if row["started"] and row["verified"] else None)
         return obj
@@ -201,10 +202,27 @@ class Store:
         with closing(self.connect()) as db:
             return [self.unpack(row,True) for row in db.execute("SELECT * FROM shops ORDER BY demo ASC, CASE WHEN demo=0 THEN -updated ELSE rowid END")]
 
+    def photo(self,code,digest):
+        with closing(self.connect()) as db:
+            row=db.execute("SELECT jpeg FROM photos WHERE shop_id=? AND digest=?",(code,digest)).fetchone()
+            return row["jpeg"] if row else None
+
+    def sync_photos(self,db,code,products,uploads):
+        # Rows are the current shop's published images only. Roll back with the facts on error.
+        wanted={p["photo"] for p in products if "photo" in p}
+        current={r["digest"] for r in db.execute("SELECT digest FROM photos WHERE shop_id=?",(code,))}
+        if wanted-current-uploads.keys():
+            raise Invalid("商品图片已失效，请重新选择本店图片。")
+        db.executemany("INSERT INTO photos(shop_id,digest,jpeg) VALUES(?,?,?)",
+                       [(code,key,uploads[key]) for key in wanted-current])
+        db.executemany("DELETE FROM photos WHERE shop_id=? AND digest=?",
+                       [(code,key) for key in current-wanted])
+
     def publish(self,data):
         if data.get("confirmed") is not True:
             raise Invalid("请核对店主资料后再发布。")
-        facts=validate(data.get("shop"))
+        uploads={}
+        facts=validate(data.get("shop"),uploads=uploads)
         code=data.get("id")
         now=millis()
         with LOCK, closing(self.connect()) as db, db:
@@ -226,6 +244,7 @@ class Store:
                 code=secrets.token_hex(6)
                 db.execute("INSERT INTO shops(id,facts,demo,revision,started,created,updated,runid) VALUES(?,?,0,1,?,?,?,?)",
                            (code,dump(facts),started,now,now,run))
+            self.sync_photos(db,code,facts["products"],uploads)
         return self.get(code,True)
 
     def checked(self,code,revision):
@@ -298,6 +317,18 @@ class Handler(BaseHTTPRequestHandler):
                     return self.asset("guest.html","text/html")
                 if match:=re.fullmatch("/api/shop/"+ID,path):
                     return self.json(db.get(match[1]))
+                if match:=re.fullmatch("/api/shop/"+ID+"/photo/("+PHOTO_HASH+r")\.jpg",path):
+                    jpeg=db.photo(match[1],match[2])
+                    if jpeg is None:
+                        return self.error("本店图片不存在或已更换。",404)
+                    return self.send(200,jpeg,"image/jpeg")
+                if match:=re.fullmatch("/qr/"+ID+r"\.png",path):
+                    uri=db.get(match[1])["shareUrl"]
+                    if not uri:
+                        return self.error("未启用局域网，不生成回环地址二维码。",409)
+                    out=io.BytesIO()
+                    segno.make_qr(uri,error="m").save(out,kind="png",scale=10,border=4,dark="#16243a",light="white")
+                    return self.send(200,out.getvalue(),"image/png")
                 if not owner:
                     return self.error("这是顾客访问地址，请扫码打开具体店铺。店主管理仅限本机。",403)
                 if path=="/":
@@ -305,14 +336,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path=="/owner.js":
                     return self.asset("owner.js","text/javascript")
                 if path=="/api/shops":
-                    return self.json({"shops":db.shops(),"lan":db.lan,"port":db.port,"modelTool":bool(db.tool)})
-                if match:=re.fullmatch("/qr/"+ID+r"\.png",path):
-                    uri=db.get(match[1],True)["shareUrl"]
-                    if not uri:
-                        return self.error("未启用局域网，不生成回环地址二维码。",409)
-                    out=io.BytesIO()
-                    segno.make_qr(uri,error="m").save(out,kind="png",scale=10,border=4,dark="#16243a",light="white")
-                    return self.send(200,out.getvalue(),"image/png")
+                    return self.json({"shops":db.shops(),"lan":db.lan,"port":db.port,"modelTool":bool(db.tool),"imageSupport":True})
                 return self.error("地址不存在。",404)
             ask=re.fullmatch("/api/shop/"+ID+"/ask",path)
             if not ask and not owner:
@@ -320,7 +344,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get_content_type()!="application/json":
                 return self.error("请用 JSON 提交。",415)
             size=self.headers.get("Content-Length","")
-            if not re.fullmatch("[0-9]{1,6}",size) or int(size)>49152:
+            limit=49152+(12*MAX_ENCODED if owner and path=="/api/publish" else 0)
+            if not re.fullmatch("[0-9]{1,7}",size) or int(size)>limit:
                 return self.error("请求过长。",413)
             data=json.loads(self.rfile.read(int(size)).decode("utf-8"))
             if not isinstance(data,dict):
@@ -416,7 +441,7 @@ def open_desktop(base, requested):
 
 def main():
     p=argparse.ArgumentParser(description="街角开张 #30")
-    p.add_argument("--port",type=int,default=8030)
+    p.add_argument("--port",type=int,default=19030)
     p.add_argument("--data-dir",type=Path,default=ROOT/"runtime")
     p.add_argument("--lan",default="auto",help="本机私网 IPv4 地址，auto 自动选取，off 限本机")
     p.add_argument("--no-model",action="store_true",help="禁用可选比赛模型入口")
@@ -427,17 +452,22 @@ def main():
         return 1
     if not 1024<=cfg.port<=65535:
         p.error("请使用 1024 至 65535 之间的空闲端口。")
-    base=f"http://{LOCAL}:{cfg.port}/"
-    try:
-        local=Server((LOCAL,cfg.port),Handler)
-    except OSError:
-        if running_owner(cfg.port):
-            print(f"街角开张 #30 已启动，继续使用现有店主工作台  {base}",flush=True)
-            print("沿用已运行实例的店铺数据、网络设置和二维码。",flush=True)
-            open_desktop(base,cfg.open)
-            return 0
-        print(f"端口 {cfg.port} 不可用，未确认本题店主服务。未打开其他程序，也未切换端口。")
-        print("请核对已有服务。如需独立实例，可使用 --port 指定其他空闲端口。")
+    candidates=(19030,19130,19230) if cfg.port==19030 else (cfg.port,)
+    for port in candidates:
+        base=f"http://{LOCAL}:{port}/"
+        try:
+            local=Server((LOCAL,port),Handler)
+            cfg.port=port
+            break
+        except OSError:
+            if running_owner(port):
+                print(f"街角开张 #30 已启动，继续使用现有店主工作台  {base}",flush=True)
+                print("沿用已运行实例的店铺数据、网络设置和二维码。",flush=True)
+                open_desktop(base,cfg.open)
+                return 0
+            print(f"端口 {port} 不可用，未确认本题店主服务。保留原进程。")
+    else:
+        print("请通过 --port 指定本项目的其他空闲端口。")
         return 1
     ips=addresses() if cfg.lan!="off" else []
     if cfg.lan not in ["auto","off",*ips]:

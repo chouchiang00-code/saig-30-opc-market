@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from decimal import Decimal
 import unicodedata
+from photos import photo_id
 
 UNITS = "张枚份只个件条袋包盒套款壶根本支束杯瓶串斤块对双盘碗卷幅片朵罐盆托颗套颗种把"
 DIGITS = "零一二三四五六七八九"
@@ -276,7 +277,7 @@ def price(value):
     return cash(text)
 
 
-def validate(shop):
+def validate(shop, *, uploads=None):
     if not isinstance(shop,dict):
         raise Invalid("请先生成店铺预览。")
     def field(k, title, size, required=False):
@@ -313,7 +314,18 @@ def validate(shop):
             if any(x["count"]==num for x in checked):
                 raise Invalid("同一数量请只保留一个组合价。")
             checked.append({"count":num,"price":price(pack.get("price",""))})
-        products.append({"name":pn,"price":unit_price,"unit":u,"stock":stock,"bundles":sorted(checked,key=lambda a:a["count"])})
+        product={"name":pn,"price":unit_price,"unit":u,"stock":stock,"bundles":sorted(checked,key=lambda a:a["count"])}
+        illustration=row.get("illustration","")
+        if illustration!="":
+            if illustration not in THEMES:
+                raise Invalid("请选择已有的商品插画。")
+            product["illustration"]=illustration
+        if row.get("photo","")!="":
+            try:
+                product["photo"]=photo_id(row["photo"],uploads)
+            except ValueError as e:
+                raise Invalid(str(e)) from e
+        products.append(product)
     return {"name":name, "products":products, "location":field("location","位置",72),
             "pickup":field("pickup","取货方式",96), "hours":field("hours","出摊时间",72),
             "theme":shop["theme"] if shop.get("theme") in THEMES else art(products[0]["name"])}

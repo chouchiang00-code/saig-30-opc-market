@@ -3,6 +3,8 @@ const demo='我的摊位叫江岸来信，卖手绘明信片。\n单张 8 元，
 let shops=[], online=false, stage='intro', mode='本地规则提取', draft, editing=null, notices=[], clock=null, startPromise=null, startK=0, peek=0, pending=0, working=false, selected='', item, galleryOpen=false;
 const blank=()=>({name:'',price:'',unit:'件',bundles:[],stock:''});
 const resetDraft=()=>({name:'',products:[blank()],pickup:'',hours:'',location:'',theme:'gift'});
+let imageSupport=false;
+const processing=new WeakSet();
 function issue(e){toast(e.message?.includes('fetch')?'无法连接本机服务，请检查启动窗口。':e.message||'操作未完成，请重试。')}
 function tick(){
  let ms=clock?Math.max(0,Date.now()-Date.parse(clock.startedAt)):0;
@@ -44,7 +46,7 @@ function preview(){
  $('previewArea').innerHTML=`<div class="peek-bar"><span>${icon('phone',17)} 顾客页预览</span><small>${example?'样例店铺':stage==='done'?'已发布 · V'+source.revision:'仅自己可见'}</small></div>
  <div class="preview-card">${cover(shop,true)}${count>shop.products.length?`<p class="more">另有 ${count-shop.products.length} 件商品</p>`:''}
  ${stage==='done'?`<a class="fake-chat" target="_blank" rel="noopener" href="/s/${esc(source.id)}">${icon('chat',18)} 打开本店问答 ${icon('out',15)}</a>`:`<div class="fake-chat">${icon('chat',18)} 问问本店 <span>可以问价格和取货</span></div>`}</div>
- <div class="preview-note">${example?'填入三句话，预览会跟着更新':'AI 辅助绘制示意图，商品以摊主资料为准'}</div>`;
+ <div class="preview-note">${example?'填入三句话，预览会跟着更新':stage==='done'?'已同步到顾客页':'图片和资料确认发布后才会对顾客显示'}</div>`;
 }
 function updateStory(autostart=true){
  const text=$('story').value;
@@ -74,17 +76,84 @@ async function generate(){
   const result=await api('/api/parse',{text,allowCloud:model});
   notices=result.warnings;draft=result.shop;mode=result.mode;
   editing=null;
-  editor();setStage('confirm');
+  setStage('confirm');editor();
  }catch(e){issue(e)}
  finally{b.disabled=false;$('story').disabled=false;$('resetInput').disabled=false;$('example').disabled=false;b.innerHTML=old;$('allowCloud').checked=false;working=false}
 }
 function field(label,path,value,hint='',limit=32,numeric='',extra=''){
  return `<label class="field ${extra}"><span>${label}</span><input type="text" data-path="${path}" value="${esc(value)}" maxlength="${limit}" placeholder="${esc(hint)}" ${numeric?'inputmode="'+numeric+'"':''} autocomplete="off"></label>`;
 }
+function pictureControls(p,i){
+ const busy=processing.has(p),custom=p.photo||p.illustration;
+ return `<div class="picture-row">
+ <button type="button" class="picture-thumb" data-upload aria-label="选择商品 ${i+1} 的图片" ${busy?'disabled':''}>${productArt(p,draft)}</button>
+ <div><div class="picture-actions">
+ <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="商品 ${i+1} 的本地图片" hidden>
+ <button type="button" class="light btn-sm" data-upload ${busy?'disabled':''}>${icon('upload',15)}${busy?'处理中…':'换图片'}</button>
+ <button type="button" class="text-btn" data-choose-art aria-expanded="false" aria-controls="art-${i}" ${busy?'disabled':''}>选插画</button>
+ ${custom?`<button type="button" class="text-btn" data-art="" ${busy?'disabled':''}>恢复默认</button>`:''}
+ </div><small>JPG、PNG 或 WebP，最多 15 MB</small></div></div>
+ <div id="art-${i}" class="art-grid" hidden>${Object.keys(themes).map(t=>
+  `<button type="button" data-art="${t}" aria-pressed="${p.illustration===t}">${illustration(t)}${themes[t][0]}</button>`
+ ).join('')}</div>`;
+}
+// 只在本机重绘像素，去除拍摄地点等元数据。原文件不进入草稿或请求。
+async function preparePhoto(file){
+ if(!['image/jpeg','image/png','image/webp'].includes(file.type))throw new Error('请选择 JPG、PNG 或 WebP 图片。');
+ if(file.size>15*1024*1024)throw new Error('图片超过 15 MB，请换一张小一些的图片。');
+ let bitmap;
+ try{bitmap=await createImageBitmap(file)}
+ catch{throw new Error('图片无法读取，请换一张有效的 JPG、PNG 或 WebP 图片。')}
+ try{
+  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false});
+  const prefix='data:image/jpeg;base64,',maxEncoded=384*1024*4/3;
+  for(const [edge,quality] of [[1280,.86],[1024,.82],[800,.78],[640,.72],[480,.68]]){
+   const scale=Math.min(1,edge/Math.max(bitmap.width,bitmap.height));
+   canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+   canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+   ctx.fillStyle='#fff';
+   ctx.fillRect(0,0,canvas.width,canvas.height);
+   ctx.imageSmoothingQuality='high';
+   ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+   const photo=canvas.toDataURL('image/jpeg',quality);
+   if(photo.startsWith(prefix)&&photo.length<=prefix.length+maxEncoded)return photo;
+  }
+  throw new Error('压缩后图片仍过大，请换一张小一些的图片。');
+ }finally{bitmap.close()}
+}
+function refreshPicture(p){
+ const i=draft.products.indexOf(p);
+ if(i<0||stage!=='confirm')return;
+ const box=$('confirm').querySelector(`[data-product="${i}"] .picture-controls`);
+ box.innerHTML=pictureControls(p,i);
+ $('publish').disabled=working||draft.products.some(row=>processing.has(row));
+}
+$('confirm').addEventListener('change',async e=>{
+ if(e.target.type!=='file')return;
+ const file=e.target.files[0];
+ if(!file||working)return;
+ const p=draft.products[e.target.closest('article').dataset.product];
+ processing.add(p);
+ refreshPicture(p);
+ try{
+  p.photo=await preparePhoto(file);
+  delete p.illustration;
+  if(draft.products.includes(p))preview();
+ }catch(err){if(draft.products.includes(p))issue(err)}
+ finally{processing.delete(p);refreshPicture(p)}
+});
+function syncIllustrations(){
+ if(!imageSupport)return;
+ $('confirm').querySelectorAll('.picture-thumb').forEach((button,i)=>{
+  const p=draft.products[i];
+  if(!p.photo&&!p.illustration)button.innerHTML=productArt(p,draft);
+ });
+}
 function line(p,i){
  const base='products.'+i+'.';
  return `<article class="line-product" data-product="${i}">
  <div class="line-head"><b>商品卡 ${String(i+1).padStart(2,'0')}</b>${draft.products.length>1?`<button class="text-btn del" data-remove="${i}">${icon('clear',15)}移除</button>`:''}</div>
+ ${imageSupport?`<div class="picture-controls">${pictureControls(p,i)}</div>`:''}
  <div class="row-fields">
  ${field('商品名称',base+'name',p.name,'请填写',32,'','wide')}
  ${field('单价 / 元',base+'price',p.price,'待确认',9,'decimal')}
@@ -97,7 +166,8 @@ function line(p,i){
 function editor(){
  const m=editing;
  $('confirm').innerHTML=`<div class="bar"><button class="text-btn" id="back">${icon('back',16)}${m?'返回店铺簿':'修改原文'}</button>${!m?`<span class="timer">${icon('timer',16)}<b class="live">00:00</b></span>`:`<span class="v">当前 V${m.revision}</span>`}</div>
- <h1 class="section-title">${m?'编辑店铺':'核对商品卡'}</h1>
+ <div class="bar"><h1 class="section-title">${m?'编辑店铺':'核对商品卡'}</h1>
+ ${m?`<button class="light btn-sm qr-trigger" id="editorQR" data-qr="${esc(m.id)}">${icon('qr',17)}店铺二维码</button>`:''}</div>
  <p class="hint">${esc(m?'发布后，原二维码、商品卡和本店问答一起更新。':mode)}</p>
  <div class="sheet">
  <div class="field-pair">${field('店名','name',draft.name,'请输入店名',36)}<label class="field"><span>主题插画</span><select id="theme">${Object.keys(themes).map(t=>`<option value="${t}" ${draft.theme===t?'selected':''}>${themes[t][0]}</option>`).join('')}</select></label></div>
@@ -109,8 +179,9 @@ function editor(){
  <p class="fine">仅发布已核实的虚构商品资料，请勿填写联系方式或夸大描述。</p>
  </div>`;
  $('back').onclick=()=>{if(m){stage='intro';draft=resetDraft();editing=null;showBook(m.id)}else{setStage('intro');updateStory();preview()}};
- $('theme').onchange=e=>{draft.theme=e.target.value;preview()};
+ $('theme').onchange=e=>{draft.theme=e.target.value;syncIllustrations();preview()};
  $('publish').onclick=publish;
+ $('publish').disabled=draft.products.some(p=>processing.has(p));
  $('addProduct')?.addEventListener('click',()=>{draft.products.push(blank());editor();document.querySelector('[data-path="products.'+(draft.products.length-1)+'.name"]').focus()});
  tick();preview();missing();
 }
@@ -129,12 +200,30 @@ $('confirm').addEventListener('input',e=>{
  const data=e.target.dataset.path;if(!data)return;
  const parts=data.split('.'),k=parts.pop();const row=parts.reduce((o,x)=>o[x],draft);
  row[k]=e.target.value;
+ if(k==='name')syncIllustrations();
  if(k==='unit')e.target.closest('article').querySelectorAll('.deal>span:nth-child(3)').forEach(x=>x.textContent=row[k]);
  preview();missing();
 });
 $('confirm').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  const a=b.dataset;
+ if(b.closest('.picture-controls')){
+  if(working)return;
+  const box=b.closest('.picture-controls');
+  if(a.upload!==undefined)box.querySelector('input').click();
+  else if(a.chooseArt!==undefined){
+   const grid=box.querySelector('.art-grid');
+   grid.hidden=!grid.hidden;
+   b.setAttribute('aria-expanded',String(!grid.hidden));
+  }else if(a.art!==undefined){
+   const p=draft.products[b.closest('article').dataset.product];
+   delete p.photo;
+   if(a.art)p.illustration=a.art;else delete p.illustration;
+   refreshPicture(p);preview();
+   box.querySelector('[data-choose-art]').focus({preventScroll:true});
+  }
+  return;
+ }
  if(a.remove!==undefined)draft.products.splice(Number(a.remove),1);
  else if(a.drop!==undefined){const [i,j]=a.drop.split(',');draft.products[i].bundles.splice(Number(j),1)}
  else if(a.addPack!==undefined){draft.products[a.addPack].bundles.push({count:'',price:''})}
@@ -144,10 +233,10 @@ $('confirm').addEventListener('click',e=>{
 function change(id){
  const x=shops.find(s=>s.id===id);
  if(!x)return;
- editing=x;notices=[];draft=structuredClone(x);clearClock();editor();setStage('confirm');
+ editing=x;notices=[];draft=structuredClone(x);clearClock();setStage('confirm');editor();
 }
 async function publish(){
- if(working)return;
+ if(working||draft.products.some(p=>processing.has(p)))return;
  const b=$('publish'),old=b.innerHTML;working=true;b.disabled=true;b.textContent='正在保存并检查顾客页…';let result;
  try{
   result=await api('/api/publish',{...(editing?{id:editing.id,revision:editing.revision}:{token:clock?.token}),shop:draft,confirmed:true});
@@ -175,7 +264,7 @@ async function publish(){
 function sharePanel(s){
  const code=esc(s.id), url=esc(s.shareUrl);
  return `<div class="share-panel">
- ${url?`<a class="qrcode" download="${code}-shop.png" href="/qr/${code}.png" title="保存二维码"><img src="/qr/${code}.png" alt="${esc(s.name)}的顾客二维码"></a>`:''}
+ ${url?`<button class="qrcode" data-qr="${code}" title="放大二维码"><img src="/qr/${code}.png" alt="${esc(s.name)}的顾客二维码"></button>`:''}
  <div class="share-info"><b>${icon('qr',18)}${url?'同网段扫码逛店':'仅本机可访问'}</b>
  <p>${url?'请连接同一局域网，顾客只能浏览和提问。':'未检测到可用局域网。连接后重启服务获取二维码。'}</p>
  ${url?`<div class="copyline"><input aria-label="分享链接" readonly value="${url}"><button class="copy" title="复制网址" aria-label="复制网址" data-copy="${code}">${icon('copy',16)}</button></div>`:''}
@@ -183,13 +272,15 @@ function sharePanel(s){
  </div></div>`;
 }
 document.addEventListener('click',async e=>{
+ const qr=e.target.closest('[data-qr]');
+ if(qr){showShopQR(shops.find(s=>s.id===qr.dataset.qr));return}
  const b=e.target.closest('[data-copy]');if(!b)return;
  const el=b.parentElement.querySelector('input');el.select();
  try{await navigator.clipboard.writeText(el.value);toast('已复制顾客网址')}catch{toast('已选中地址，可手动复制。')}
 });
 function shelf(){
  $('shelf').innerHTML=`<div class="bar"><h2>逛逛样例店</h2><button id="allShops" class="text-btn">查看店铺簿 ${icon('arrow',16)}</button></div>
- <div class="sample-row">${shops.filter(s=>s.demo).map(s=>`<button class="tinyshop" data-open="${esc(s.id)}">${illustration(s.theme)}<span><b>${esc(s.name)}</b><small>${esc(s.products[0].name)}</small></span>${icon('chev',14)}</button>`).join('')}</div>`;
+ <div class="sample-row">${shops.filter(s=>s.demo).map(s=>`<button class="tinyshop" data-open="${esc(s.id)}">${productArt(s.products[0],s)}<span><b>${esc(s.name)}</b><small>${esc(s.products[0].name)}</small></span>${icon('chev',14)}</button>`).join('')}</div>`;
  $('allShops').onclick=()=>showBook();
 }
 $('shelf').addEventListener('click',e=>{const b=e.target.closest('[data-open]');if(b)showBook(b.dataset.open)});
@@ -217,7 +308,7 @@ function drawBook(){
 }
 function bookRow(s,x){
  return `<button class="shop-row ${s.id===x.id?'chosen':''}" data-book="${esc(s.id)}" aria-pressed="${s.id===x.id}">
- ${illustration(s.theme)}<span><b>${esc(s.name)}</b><small>${esc(s.products.map(p=>p.name).join(' / '))}</small></span>${icon('chev',18)}</button>`;
+ ${productArt(s.products[0],s)}<span><b>${esc(s.name)}</b><small>${esc(s.products.map(p=>p.name).join(' / '))}</small></span>${icon('chev',18)}</button>`;
 }
 $('directory').addEventListener('click',e=>{
  const b=e.target.closest('[data-book]');if(!b)return;
@@ -226,6 +317,7 @@ $('directory').addEventListener('click',e=>{
 });
 async function refresh(){
  const info=await api('/api/shops');shops=info.shops;online=!!info.lan;
+ imageSupport=info.imageSupport===true;
  $('total').textContent=shops.length;$('modelBox').hidden=!info.modelTool;
  shelf();
 }
@@ -253,5 +345,14 @@ $('cancelDiscard').onclick=()=>$('discardDialog').close();
 $('generate').onclick=generate;$('resetInput').onclick=newShop;
 $('story').onfocus=start;$('story').oninput=()=>updateStory();
 $('example').onclick=()=>{$('story').value=demo;updateStory();$('story').focus()};
-(async()=>{try{await refresh();draft=resetDraft();preview();if(location.hash==='#shops')showBook()}catch(e){issue(e)}})();
+(async()=>{
+ try{
+  await refresh();draft=resetDraft();preview();
+  const edit=location.hash.match(/^#edit\/([a-z0-9-]{2,32})$/);
+  if(edit&&shops.some(s=>s.id===edit[1])){
+   change(edit[1]);
+   if(!imageSupport)toast('当前服务版本较旧，请重启新版店铺服务后换图。');
+  }else if(location.hash==='#shops')showBook();
+ }catch(e){issue(e)}
+})();
 

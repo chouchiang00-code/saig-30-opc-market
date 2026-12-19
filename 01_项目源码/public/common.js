@@ -62,9 +62,15 @@ function awning(t){
  const color=themes[t]?.[1]||themes.paper[1];
  return `<svg class="awning" viewBox="0 0 432 53" preserveAspectRatio="none" aria-hidden="true">${Array.from({length:12},(_,i)=>`<path d="M${i*36} 0h36v29a18 18 0 0 1-36 0Z" fill="${i%2?'#fff7de':color}"/><path d="M${i*36} 27h36v3a18 18 0 0 1-36 0Z" fill="#4e2919" opacity=".08"/>`).join('')}</svg>`;
 }
-function productCard(p,t,mini=false){
+function productArt(p,shop,zoom=false){
+ if(!p.photo)return illustration(p.illustration||artFor(p.name,shop.theme));
+ const src=p.photo.startsWith('data:image/jpeg;base64,')?p.photo:`/api/shop/${shop.id}/photo/${p.photo}.jpg`;
+ const img=`<img class="product-art" src="${esc(src)}" alt="${esc(p.name||'商品')}图片">`;
+ return zoom?`<button type="button" class="zoom-photo" aria-label="查看${esc(p.name)}大图">${img}</button>`:img;
+}
+function productCard(p,shop,mini=false){
  const qty=p.unit||'件';
- return `<article class="product${mini?' compact':''}">${illustration(artFor(p.name,t))}<div class="p-info"><h3>${esc(p.name||'商品名称待填写')}</h3>
+ return `<article class="product${mini?' compact':''}">${productArt(p,shop,!mini)}<div class="p-info"><h3>${esc(p.name||'商品名称待填写')}</h3>
  <div class="price">${p.price!==''&&p.price!=null?`<span class="yen">¥</span>${esc(p.price)} <small>/ ${esc(qty)}</small>`:'<small>价格待确认</small>'}</div>
  <div class="packs">${(p.bundles||[]).map(x=>`<span>${esc(x.count)||'?'} ${esc(qty)} ¥${esc(x.price)||'?'}</span>`).join('')}</div>
  ${p.stock!==''&&p.stock!=null?`<div class="stock">标注库存 ${esc(p.stock)} ${esc(qty)}</div>`:''}</div></article>`
@@ -77,7 +83,43 @@ function cover(shop,preview=false){
  return `<div class="front theme-${theme}" style="--tint:${themes[theme][2]};--theme:${themes[theme][1]}">
  ${awning(theme)}<div class="store-sign"><span class="store-stamp">街 角 市 集</span>
  <h1>${esc(shop.name||'你的店名')}</h1>${preview?'':`<small>摊主已确认 <em>V${shop.revision}</em>　${when(shop.updatedAt)} 更新</small>`}</div>
- <div class="frontbody"><div class="products">${shop.products.map(p=>productCard(p,theme,preview)).join('')}</div>${logistics(shop,preview)}</div></div>`;
+ <div class="frontbody"><div class="products">${shop.products.map(p=>productCard(p,shop,preview)).join('')}</div>${logistics(shop,preview)}</div></div>`;
+}
+function showShopQR(s){
+ if(!s||$('qrDialog'))return;
+ const dialog=document.createElement('dialog');
+ dialog.id='qrDialog';
+ dialog.setAttribute('aria-labelledby','qrTitle');
+ const png='/qr/'+encodeURIComponent(s.id)+'.png';
+ dialog.innerHTML=`<div class="bar"><span class="qr-label">${icon('qr',18)} 店铺二维码</span>
+ <button aria-label="关闭二维码" autofocus>${icon('close',20)}</button></div>
+ <h2 id="qrTitle">${esc(s.name)}</h2>
+ ${s.shareUrl?`<p>连接同一局域网，扫码进入顾客页</p>
+ <img class="large-qr" src="${png}" alt="${esc(s.name)}的店铺二维码">
+ <div class="copyline"><input aria-label="顾客页地址" readonly value="${esc(s.shareUrl)}">
+ <button class="copy" aria-label="复制顾客页地址">${icon('copy',17)}</button></div>
+ <small role="status">此码仅展示已发布的商品和问答</small>
+ <a class="primary" download="${esc(s.id)}-shop.png" href="${png}">${icon('download',17)}保存二维码</a>`
+ :'<p>当前仅限本机访问。请让电脑和手机连接同一局域网，重新启动店铺后再打开二维码。</p>'}`;
+ dialog.querySelector('.bar button').onclick=()=>dialog.close();
+ dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
+ dialog.onclose=()=>dialog.remove();
+ if(s.shareUrl){
+  const status=dialog.querySelector('small');
+  dialog.querySelector('.copy').onclick=async()=>{
+   const input=dialog.querySelector('input');
+   input.select();
+   try{await navigator.clipboard.writeText(input.value);status.textContent='已复制顾客页地址'}
+   catch{status.textContent='地址已选中，请手动复制'}
+  };
+  dialog.querySelector('img').onerror=()=>{
+   dialog.querySelector('img').hidden=true;
+   dialog.querySelector('a').hidden=true;
+   status.textContent='二维码未加载，请检查网络后重新打开。';
+  };
+ }
+ document.body.append(dialog);
+ dialog.showModal();
 }
 fillIcons();
 

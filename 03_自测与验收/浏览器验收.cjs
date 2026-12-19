@@ -1,6 +1,6 @@
 'use strict';
 /*
- Browser regression test, all edits use an isolated SQLite file. Never modifies port 8030.
+ Browser regression test, all edits use an isolated SQLite file. Never modifies port 19030.
  Optional gallery screenshot from a read-only pass against the running demo (GALLERY_PORT).
  Requires Playwright + Edge, and zxing-cpp + Pillow on this test runner only.
 */
@@ -9,7 +9,7 @@ const {chromium}=require('playwright');
 const {spawn,spawnSync}=require('node:child_process');
 const py=process.env.OPC_PYTHON||'python', root=path.resolve(__dirname,'..');
 const source=path.join(root,'01_项目源码'), port=Number(process.env.TEST_PORT||19330);
-assert(port>=1024&&port!==8030&&port!==18030);
+assert(port>=1024&&![8030,18030,19030,19130,19230].includes(port));
 const local=`http://127.0.0.1:${port}`;
 const dst=path.resolve(process.env.RESULTS_DIR||fs.mkdtempSync(path.join(os.tmpdir(),'market30-evidence-')));
 const database=fs.mkdtempSync(path.join(os.tmpdir(),'market30-isolated-'));

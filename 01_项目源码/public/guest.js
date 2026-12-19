@@ -5,7 +5,12 @@ function render(next){
  if(shop&&next.revision<=shop.revision)return;
  const previous=shop?.revision;shop=next;
  document.title=shop.name+'｜街角开张';
+ if($('photoViewer').open)$('photoViewer').close();
  $('guestShop').innerHTML=cover(shop);
+ $('guestQR').disabled=false;
+ if(!previous&&location.hash==='#qr')showShopQR(shop);
+ const photos=shop.products.filter(p=>p.photo).length;
+ $('imageCredit').textContent=[photos?'商品照片由摊主提供':'',photos<shop.products.length?'内置插画由 AI 辅助绘制，仅供示意':''].filter(Boolean).join(' · ');
  $('botMode').textContent='本地问答　按本店 V'+shop.revision+' 已确认资料回答';
  const first=shop.products.find(p=>p.bundles.length);
  const queries=['商品价格',first?first.name+first.bundles[0].count+first.unit+'多少钱？':'有组合优惠吗？','怎么取货？','摊位在哪？','几点营业？'];
@@ -17,6 +22,28 @@ function render(next){
   toast('店铺资料已更新至 V'+shop.revision+'，新问题按新版本回答。');
  }
 }
+$('guestShop').addEventListener('click',e=>{
+ const img=e.target.closest('.zoom-photo')?.querySelector('img');
+ if(!img)return;
+ $('photoTitle').textContent=img.closest('.product').querySelector('h3').textContent;
+ $('fullPhoto').src=img.src;
+ $('fullPhoto').alt=img.alt;
+ $('photoViewer').showModal();
+});
+$('closePhoto').onclick=()=>$('photoViewer').close();
+$('photoViewer').onclick=e=>{if(e.target===$('photoViewer'))$('photoViewer').close()};
+$('photoViewer').onclose=()=>$('fullPhoto').removeAttribute('src');
+$('fullPhoto').onerror=()=>{
+ if(!$('photoViewer').open)return;
+ $('photoViewer').close();
+ toast('图片暂时无法加载，正在刷新店铺。');
+ syncShop();
+};
+if(['127.0.0.1','localhost'].includes(location.hostname)){
+ $('editImages').href='/#edit/'+encodeURIComponent(storeId);
+ $('editImages').hidden=false;
+}
+$('guestQR').onclick=()=>showShopQR(shop);
 async function syncShop(){
  try{render(await api(endpoint))}catch(e){toast('无法连接店铺，请确认仍连接同一局域网。')}
 }
